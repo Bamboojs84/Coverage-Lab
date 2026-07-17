@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coverage Lab — 6v6 Play Tester</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --turf-1:#0d2b1f; --panel:#111815; --panel-2:#161f1a;
+    --chalk:#e8e4d8; --chalk-dim:#8a9a8f; --line:#233028;
+    --offense:#f0a030; --defense:#3aa0c9; --warn:#d9634a; --good:#5cb37a;
+    --font-display: 'Oswald','Arial Narrow',sans-serif;
+    --font-body: 'Inter',-apple-system,sans-serif;
+    --font-mono: 'JetBrains Mono','Courier New',monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--panel);color:var(--chalk);font-family:var(--font-body);}
+  .app{display:grid; grid-template-columns:280px 1fr 320px; gap:1px; background:var(--line); min-height:100vh;}
+  html,body{overflow-x:hidden;}
+  @media (max-width:980px){
+    .app{grid-template-columns:1fr;}
+    header.top{order:0; padding:10px 14px; flex-wrap:wrap; gap:4px;}
+    header.top h1{font-size:17px;}
+    header.top .tag{font-size:10px; width:100%;}
+    header.top .spacer{display:none;}
+    .hero-btn{flex:1; min-width:120px;}
+    .field-wrap{order:1; padding:8px;}
+    #leftPanel{order:2;}
+    #rightPanel{order:3;}
+    .panel{padding:12px;}
+    #canvasHolder{aspect-ratio: 3/4; max-width:100%;}
+    .cam-hint{font-size:9px;}
+    .field-toolbar{gap:6px;}
+    .field-toolbar button{flex:1; padding:10px 8px; font-size:12px;}
+    .mode-badge{width:100%; text-align:center;}
+    summary.section{cursor:pointer;}
+    button{min-height:38px;}
+  }
+  .panel{background:var(--panel-2); padding:16px;}
+  header.top{grid-column:1/-1; background:linear-gradient(180deg,#0f1613,#0c110e); padding:14px 20px; display:flex; align-items:center; gap:14px; border-bottom:1px solid var(--line); flex-wrap:wrap;}
+  header.top h1{font-family:var(--font-display); text-transform:uppercase; letter-spacing:1.5px; font-size:20px; margin:0; font-weight:700;}
+  header.top .tag{font-family:var(--font-mono); font-size:11px; color:var(--chalk-dim);}
+  header.top .spacer{flex:1;}
+  .hero-btn{font-weight:700; padding:9px 14px; white-space:nowrap;}
+  .hero-btn:not(.ghost-hero){background:var(--offense); color:#1a1200; border-color:var(--offense);}
+  .hero-btn:not(.ghost-hero):hover{background:#ffb545;}
+  .hero-btn.ghost-hero{background:transparent; border-color:var(--defense); color:var(--defense);}
+  .hero-btn.ghost-hero:hover{background:#0f2530;}
+  h2.section, summary.section{font-family:var(--font-display); text-transform:uppercase; letter-spacing:1px; font-size:13px; color:var(--chalk-dim); margin:0 0 10px 0; padding-bottom:6px; border-bottom:1px solid var(--line);}
+  summary.section{cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; user-select:none;}
+  summary.section::-webkit-details-marker{display:none;}
+  summary.section::after{content:'−'; font-size:16px; color:var(--chalk-dim);}
+  details:not([open]) summary.section::after{content:'+';}
+  details:not([open]) summary.section{margin-bottom:0; border-bottom:none;}
+  details[open] > *:not(summary){animation:none;}
+  .sub{font-size:11px; color:var(--chalk-dim); margin:2px 0 12px 0; line-height:1.5;}
+  .player-row{display:flex; align-items:center; gap:8px; padding:8px 10px; margin-bottom:6px; background:var(--panel); border:1px solid var(--line); border-radius:4px; cursor:pointer;}
+  .player-row.active{border-color:var(--offense);}
+  .swatch{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+  .player-row .name{font-size:12.5px; font-weight:600;}
+  .player-row .route-tag{font-family:var(--font-mono); font-size:10px; color:var(--chalk-dim); margin-left:auto;}
+  .route-presets{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;}
+  button{font-family:var(--font-body); background:var(--panel); color:var(--chalk); border:1px solid var(--line); border-radius:4px; padding:7px 10px; font-size:12px; cursor:pointer;}
+  button:hover{border-color:var(--offense); color:var(--offense);}
+  button.primary{background:var(--offense); color:#1a1200; border-color:var(--offense); font-weight:700;}
+  button.primary:hover{background:#ffb545; color:#1a1200;}
+  button.ghost{background:transparent;}
+  .controls-row{display:flex; gap:8px; margin-top:12px;}
+  .coverage-list{display:flex; flex-direction:column; gap:6px;}
+  .coverage-btn{text-align:left;}
+  .coverage-btn.selected{border-color:var(--defense); color:var(--defense); background:#0f2530;}
+  .field-wrap{display:flex; flex-direction:column; align-items:center; padding:16px; background:#000; position:relative;}
+  #canvasHolder{position:relative; width:100%; max-width:640px; aspect-ratio: 620/760; border-radius:6px; overflow:hidden; box-shadow:0 0 0 1px var(--line);}
+  #canvasHolder canvas{display:block; width:100% !important; height:100% !important;}
+  .field-toolbar{display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; width:100%; max-width:640px;}
+  .field-toolbar .spacer{flex:1;}
+  .mode-badge{font-family:var(--font-mono); font-size:11px; padding:5px 10px; border-radius:3px; background:var(--panel-2); border:1px solid var(--line); color:var(--chalk-dim);}
+  .mode-badge.armed{color:var(--offense); border-color:var(--offense-dim,#7a5a2a);}
+  .cam-hint{font-family:var(--font-mono); font-size:10px; color:var(--chalk-dim); margin-top:8px;}
+  .verdict{padding:12px; border-radius:6px; margin-bottom:14px; border:1px solid var(--line); background:var(--panel);}
+  .verdict .label{font-family:var(--font-mono); font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--chalk-dim);}
+  .verdict .value{font-family:var(--font-display); font-size:18px; margin-top:2px;}
+  .verdict.good{border-left:3px solid var(--good);}
+  .verdict.bad{border-left:3px solid var(--warn);}
+  .sep-row{margin-bottom:10px;}
+  .sep-row .top{display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;}
+  .sep-row .top .val{font-family:var(--font-mono); color:var(--chalk-dim);}
+  .bar-track{height:6px; background:var(--panel); border-radius:3px; overflow:hidden;}
+  .bar-fill{height:100%; border-radius:3px;}
+  .summary-table{width:100%; border-collapse:collapse; font-size:11.5px; margin-top:10px;}
+  .summary-table th{text-align:left; font-family:var(--font-mono); font-weight:500; color:var(--chalk-dim); border-bottom:1px solid var(--line); padding:4px 6px; font-size:10px; text-transform:uppercase;}
+  .summary-table td{padding:5px 6px; border-bottom:1px solid var(--line);}
+  .pill{padding:2px 6px; border-radius:3px; font-family:var(--font-mono); font-size:10px; font-weight:600;}
+  .pill.open{background:#12321f; color:var(--good);}
+  .pill.contested{background:#3a2c10; color:#e0a83c;}
+  .pill.covered{background:#3a1a15; color:var(--warn);}
+  .empty-state{color:var(--chalk-dim); font-size:12px; line-height:1.6; padding:20px 0; text-align:center;}
+  .hero-section{background:linear-gradient(180deg, rgba(240,160,48,0.06), transparent); border:1px solid rgba(240,160,48,0.25); border-radius:6px; padding:12px; margin:-12px -12px 4px -12px;}
+  .hero-section summary.section{border-bottom-color:rgba(240,160,48,0.25);}
+  .toggle-row{display:flex; gap:6px; margin-bottom:10px;}
+  .type-btn{flex:1;}
+  .type-btn.selected{background:var(--offense); color:#1a1200; border-color:var(--offense); font-weight:700;}
+  .checkbox-row{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--chalk-dim); cursor:pointer;}
+  .checkbox-row input{width:16px; height:16px;}
+  .warning-banner{font-size:11px; color:#e0a83c; background:#3a2c10; border:1px solid #5a441a; border-radius:4px; padding:8px 10px; margin-bottom:10px; line-height:1.5;}
+  .carrier-tag{font-family:var(--font-mono); font-size:9px; padding:1px 5px; border-radius:3px; background:#3a2c10; color:#e0a83c; margin-left:6px;}
+  .carrier-btn{font-size:14px; padding:2px 6px; line-height:1; background:transparent; border:1px solid var(--line);}
+  .carrier-btn.is-carrier{border-color:#e0a83c; color:#e0a83c;}
+  .motion-tag{padding:1px 5px; border-radius:3px; font-family:var(--font-mono); font-size:9px; font-weight:600; background:#12321f; color:var(--good); margin-left:6px;}
+  .save-row{display:flex; gap:6px; margin-bottom:10px;}
+  .save-row input{flex:1; background:var(--panel); border:1px solid var(--line); border-radius:4px; color:var(--chalk); padding:7px 8px; font-size:12px; font-family:var(--font-body); min-width:0;}
+  .save-row input::placeholder{color:var(--chalk-dim);}
+  .saved-play-row{display:flex; align-items:center; gap:6px; padding:7px 9px; margin-bottom:6px; background:var(--panel); border:1px solid var(--line); border-radius:4px;}
+  .saved-play-row .spname{font-size:12px; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .saved-play-row .sptype{font-family:var(--font-mono); font-size:9px; color:var(--chalk-dim); text-transform:uppercase;}
+  .saved-play-row button{padding:4px 8px; font-size:11px;}
+  #playbookReportBox .summary-table td:not(:first-child), #playbookReportBox .summary-table th:not(:first-child){text-align:center;}
+  #playbookReportBox .summary-table td:first-child{max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>Coverage Lab</h1>
+    <span class="tag">6v6 play tester — find where your route concept breaks down</span>
+    <span class="spacer"></span>
+    <button id="seeItWorkBtn" class="hero-btn ghost-hero">▶ See it work</button>
+    <button id="findHolesBtn" class="hero-btn">🔍 Find my holes</button>
+  </header>
+
+  <div class="panel" id="leftPanel">
+    <details open>
+      <summary class="section">Formation</summary>
+      <div class="toggle-row" id="playTypeToggle">
+        <button data-type="pass" class="type-btn selected">Pass</button>
+        <button data-type="run" class="type-btn">Run</button>
+        <button data-type="pa" class="type-btn">Play action</button>
+      </div>
+      <div id="qbActionRow" style="margin-bottom:10px;">
+        <label class="sub" style="display:block; margin-bottom:4px;">QB action:</label>
+        <div class="toggle-row">
+          <button data-qb="drop3" class="type-btn selected">3-step drop</button>
+          <button data-qb="drop5" class="type-btn">5-step drop</button>
+        </div>
+        <div class="toggle-row" style="margin-top:6px;">
+          <button data-qb="bootLeft" class="type-btn">◀ Boot left</button>
+          <button data-qb="bootRight" class="type-btn">Boot right ▶</button>
+        </div>
+      </div>
+      <div class="sub" id="drawHint">Tap a receiver, then tap the field to lay down a route.</div>
+      <div class="toggle-row" id="drawModeToggle">
+        <button data-mode="route" class="type-btn selected">Route</button>
+        <button data-mode="motion" class="type-btn">Motion</button>
+        <button data-mode="formation" class="type-btn">Line up</button>
+      </div>
+      <div id="noRunWarning" class="warning-banner" style="display:none;">FNL rule: no designed run plays inside the No-Run Zone. Switch to a pass, or turn the flag off.</div>
+      <div id="rosterList"></div>
+      <div class="toggle-row" id="runDirRow" style="display:none;">
+        <button data-dir="left" class="type-btn">◀ Run left</button>
+        <button data-dir="right" class="type-btn selected">Run right ▶</button>
+      </div>
+      <div class="route-presets" id="routePresets">
+        <button data-route="go">Go / Fly</button>
+        <button data-route="slant">Slant</button>
+        <button data-route="out">Out</button>
+        <button data-route="in">Dig / In</button>
+        <button data-route="post">Post</button>
+        <button data-route="corner">Corner</button>
+        <button data-route="curl">Curl</button>
+        <button data-route="screen">Screen</button>
+      </div>
+      <div class="controls-row">
+        <button id="clearRouteBtn" class="ghost" style="flex:1">Clear route</button>
+        <button id="resetFormBtn" class="ghost" style="flex:1">Reset formation</button>
+      </div>
+      <button id="exportCardBtn" style="width:100%; margin-top:8px;">🖨️ Export play card (PNG)</button>
+    </details>
+    <details open style="margin-top:16px;">
+      <summary class="section">Saved plays</summary>
+      <div class="sub">Save your play concepts and reload them later.</div>
+      <div class="save-row">
+        <input type="text" id="saveNameInput" placeholder="Play name" maxlength="40">
+        <button id="savePlayBtn" class="primary">Save</button>
+      </div>
+      <div id="savedPlaysList"><div class="empty-state" style="padding:10px 0;">No saved plays yet.</div></div>
+    </details>
+  </div>
+
+  <div class="field-wrap">
+    <div class="field-toolbar">
+      <span class="mode-badge" id="modeBadge">click a receiver to draw</span>
+      <span class="spacer"></span>
+      <button id="overviewBtn">⛶ Zone out</button>
+      <button id="runBtn" class="primary">▶ Run play</button>
+      <button id="runAllBtn">Run vs all coverages</button>
+    </div>
+    <div id="canvasHolder"></div>
+    <div class="cam-hint">drag to orbit camera · scroll to zoom · "Zone out" for full formation view</div>
+  </div>
+
+  <div class="panel" id="rightPanel">
+    <details open id="gamePlanDetails" class="hero-section">
+      <summary class="section">🔍 Game plan</summary>
+      <div class="sub">Test every saved play against every coverage at once — find the holes in your playbook and what to call when you see each look.</div>
+      <button id="analyzePlaybookBtn" class="primary" style="width:100%;">📋 Analyze playbook</button>
+      <div id="playbookReportBox" style="margin-top:12px;">
+        <div class="empty-state">Save a few plays, then analyze to see your game plan.</div>
+      </div>
+    </details>
+    <details open style="margin-top:16px;">
+      <summary class="section">Defensive coverage</summary>
+      <div class="sub">Pick what the AI defense plays.</div>
+      <div class="coverage-list" id="coverageList"></div>
+      <div style="margin-top:14px;">
+        <label class="sub" style="display:block; margin-bottom:4px;">Rush count: <span id="rushVal">5</span>s</label>
+        <input type="range" id="rushSlider" min="3" max="7" value="5" style="width:100%;">
+      </div>
+      <div class="toggle-row" style="margin-top:14px;">
+        <label class="checkbox-row" id="disguiseWrap"><input type="checkbox" id="disguiseChk"> 🎭 Disguise pre-snap shell</label>
+      </div>
+      <div id="disguiseRow" style="display:none; margin-top:8px;">
+        <label class="sub" style="display:block; margin-bottom:4px;">Show this shell before the snap, then rotate:</label>
+        <select id="disguiseShellSelect" style="width:100%; background:var(--panel); color:var(--chalk); border:1px solid var(--line); border-radius:4px; padding:6px; font-size:12px;"></select>
+      </div>
+      <div class="toggle-row" style="margin-top:14px;">
+        <label class="checkbox-row"><input type="checkbox" id="noRunZoneChk"> Inside No-Run Zone (FNL)</label>
+      </div>
+    </details>
+    <details open style="margin-top:16px;">
+      <summary class="section">Analysis</summary>
+      <div id="analysis">
+        <div class="empty-state">Run a play to see separation, time-to-open, and where the coverage wins.</div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+/* ============ STORAGE LAYER ============
+   Uses the platform's storage API when running as a Claude artifact; falls
+   back to localStorage when hosted as a standalone site (so Saved Plays /
+   Game Plan still work once this is deployed on its own).
+*/
+const storageAPI = (function(){
+  if (typeof window !== 'undefined' && window.storage) return window.storage;
+  const PREFIX = 'coverage-lab::';
+  return {
+    async get(key){
+      const v = localStorage.getItem(PREFIX+key);
+      if(v===null) throw new Error('not found: '+key);
+      return { key, value:v };
+    },
+    async set(key, value){
+      localStorage.setItem(PREFIX+key, value);
+      return { key, value };
+    },
+    async delete(key){
+      localStorage.removeItem(PREFIX+key);
+      return { key, deleted:true };
+    },
+    async list(prefix){
+      const keys = [];
+      for(let i=0;i<localStorage.length;i++){
+        const k = localStorage.key(i);
+        if(k && k.startsWith(PREFIX)){
+          const bare = k.slice(PREFIX.length);
+          if(!prefix || bare.startsWith(prefix)) keys.push(bare);
+        }
+      }
+      return { keys, prefix };
+    }
+  };
+})();
+
+/* ============ YARD COORD SYSTEM (unchanged from 2D version) ============
+   x in [0,30] width, y in [-8,32] depth (0 = LOS, positive = downfield)
+*/
+const FIELD_W = 30, FIELD_MIN_Y = -8, FIELD_MAX_Y = 32;
+const FIELD_DEPTH = FIELD_MAX_Y - FIELD_MIN_Y;
+
+/* ============ OFFENSE SETUP ============ */
+const OFFENSE_COLORS = [0xf0a030,0xe8c060,0xe07840,0xf0d090,0xd99050];
+let offense = [
+  { id:'QB', name:'QB', x:15, y:-2.5, route:[], isQB:true, color:0xe8e4d8 },
+  { id:'X',  name:'X (split)',  x:2,  y:0, route:[], color:OFFENSE_COLORS[0] },
+  { id:'Z',  name:'Z (split)',  x:28, y:0, route:[], color:OFFENSE_COLORS[1] },
+  { id:'C',  name:'C (center)', x:15, y:0, route:[], color:OFFENSE_COLORS[2] },
+  { id:'Y',  name:'Y (slot R)', x:21, y:0, route:[], color:OFFENSE_COLORS[3] },
+  { id:'F',  name:'F (back)',   x:15, y:-4, route:[], color:OFFENSE_COLORS[4] },
+];
+const DEFAULT_OFFENSE = JSON.parse(JSON.stringify(offense));
+offense.find(p=>p.id==='X').route = [{x:2,y:14}];
+offense.find(p=>p.id==='C').route = [{x:15,y:5},{x:16,y:5}];
+offense.find(p=>p.id==='Y').route = [{x:21,y:5},{x:26,y:9}];
+offense.find(p=>p.id==='Z').route = [{x:28,y:8},{x:22,y:14}];
+offense.find(p=>p.id==='F').route = [{x:15,y:-4},{x:19,y:1}];
+
+let selectedPlayerId = 'X';
+let rushSeconds = 5;
+let playType = 'pass'; // 'pass' | 'run'
+let carrierId = 'F';
+let fakeRunId = null; // decoy for a run misdirection (fake handoff look)
+let noRunZoneFlag = false;
+let drawMode = 'route'; // 'route' | 'motion' | 'formation'
+const MOTION_SPEED = 6; // yd/s pre-snap jog
+const RUN_TACKLE_RADIUS = 1.1;
+const RUN_SPEED = 7.8;
+const RUN_FAKE_WINDOW = 0.5;
+
+/* ============ QB ACTIONS (pass / play-action drops) ============ */
+const QB_START = { x:15, y:-2.5 };
+const QB_ACTIONS = {
+  drop3:     { label:'3-step drop', dropYards:2.5, lateral:0, rushBonus:0.4 },  // quick rhythm, ball out fast
+  drop5:     { label:'5-step drop', dropYards:5,   lateral:0, rushBonus:-0.3 }, // deeper drop, routes get more time but so does the rush
+  bootLeft:  { label:'Boot left',   dropYards:2,   lateral:-6, rushBonus:0.2 }, // rolls away from interior pressure
+  bootRight: { label:'Boot right',  dropYards:2,   lateral:6,  rushBonus:0.2 },
+};
+let qbAction = 'drop3';
+const QB_ACTION_DURATION = 0.45;
+function qbPositionAt(t){
+  if(playType==='run'){
+    const carrier = offense.find(p=>p.id===carrierId);
+    if(!carrier) return QB_START;
+    const f = Math.min(1, t/0.3);
+    return { x: QB_START.x + (carrier.x-QB_START.x)*0.4*f, y: QB_START.y + (carrier.y-QB_START.y)*0.4*f };
+  }
+  const action = QB_ACTIONS[qbAction] || QB_ACTIONS.drop3;
+  const f = Math.min(1, t/QB_ACTION_DURATION);
+  return { x: QB_START.x + action.lateral*f, y: QB_START.y - action.dropYards*f };
+}
+document.getElementById('qbActionRow').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-qb]');
+  if(!btn) return;
+  qbAction = btn.dataset.qb;
+  document.querySelectorAll('#qbActionRow .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.qb===qbAction));
+});
+
+/* ============ COVERAGE SCHEMES (logic unchanged from 2D version) ============ */
+const COVERAGES = {
+  man: { label:'Man (0)', desc:'Each defender locks a receiver, tight cushion, one spy underneath.',
+    setup(off){ const recv = off.filter(p=>!p.isQB);
+      return recv.map((r,i)=>({ id:'D'+i, assign:r.id, x:r.x, y:r.y+5, role:'man' })); },
+    tick(def, off, t, dt){ def.forEach(d=>{ const target = off.find(o=>o.id===d.assign); if(!target) return;
+      const tgtPos = offPosAt(target, t-0.25); moveToward(d, tgtPos.x, tgtPos.y, 9, dt, 1.4); }); }
+  },
+  cover1: { label:'Cover 1', desc:'Man underneath, one free safety deep middle robbing the post.',
+    setup(off){ const recv = off.filter(p=>!p.isQB); const covered = recv.slice(0,4);
+      const def = covered.map((r,i)=>({id:'D'+i, assign:r.id, x:r.x, y:r.y+5, role:'man'}));
+      def.push({id:'FS', x:15, y:16, role:'deepMiddle'}); def.push({id:'RSH', x:15, y:1, role:'rush'});
+      return def; },
+    tick(def, off, t, dt){ def.forEach(d=>{
+      if(d.role==='man'){ const target = off.find(o=>o.id===d.assign); if(!target) return;
+        const tgtPos = offPosAt(target, t-0.25); moveToward(d, tgtPos.x, tgtPos.y, 9, dt, 1.4);
+      } else if(d.role==='deepMiddle'){
+        const threats = off.filter(o=>!o.isQB).map(o=>offPosAt(o,t));
+        const deepest = threats.filter(p=>p.y>10 && Math.abs(p.x-15)<9).sort((a,b)=>b.y-a.y)[0];
+        const tx = deepest ? (deepest.x*0.5+15*0.5) : 15;
+        const ty = Math.max(14, deepest? deepest.y-2:14);
+        moveToward(d, tx, ty, 8, dt, 0);
+      } else if(d.role==='rush'){ d.y = Math.min(d.y + dt*2, 3); }
+    }); }
+  },
+  cover2: { label:'Cover 2', desc:'Two deep safeties split the field, four underneath in zones, one rush.',
+    setup(off){ return [
+      {id:'CB1', x:3, y:6, role:'flatL'}, {id:'CB2', x:27,y:6, role:'flatR'},
+      {id:'LB1', x:11,y:7, role:'hookL'}, {id:'LB2', x:19,y:7, role:'hookR'},
+      {id:'S1', x:9, y:18, role:'deepL'}, {id:'S2', x:21,y:18, role:'deepR'},
+    ]; },
+    tick(def, off, t, dt){ zoneTick(def, off, t, dt); }
+  },
+  cover3: { label:'Cover 3', desc:'Three deep defenders split thirds, three underneath, one rush.',
+    setup(off){ return [
+      {id:'CB1', x:4, y:14, role:'deepL'}, {id:'FS', x:15,y:16, role:'deepM'}, {id:'CB2', x:26,y:14, role:'deepR'},
+      {id:'LB1', x:8, y:6,  role:'hookL'}, {id:'LB2', x:15,y:6,  role:'hookM'}, {id:'LB3', x:22,y:6, role:'hookR'},
+    ]; },
+    tick(def, off, t, dt){ zoneTick(def, off, t, dt); }
+  },
+  blitz: { label:'Blitz (2)', desc:'Man on 4, two extra rushers crash immediately — tests your quick/hot game.', rushPressure:1.5,
+    setup(off){ const recv = off.filter(p=>!p.isQB); const covered = recv.slice(0,4);
+      const def = covered.map((r,i)=>({id:'D'+i, assign:r.id, x:r.x, y:r.y+4, role:'man'}));
+      def.push({id:'RSH1', x:12, y:1, role:'rush'}); def.push({id:'RSH2', x:18, y:1, role:'rush'});
+      return def; },
+    tick(def, off, t, dt){ def.forEach(d=>{
+      if(d.role==='man'){ const target = off.find(o=>o.id===d.assign); if(!target) return;
+        const tgtPos = offPosAt(target, t-0.2); moveToward(d, tgtPos.x, tgtPos.y, 9.5, dt, 1.1);
+      } else if(d.role==='rush'){ d.y = Math.min(d.y + dt*3.2, 4); }
+    }); }
+  }
+};
+const ZONE_MAP = {
+  flatL:{cx:4,cy:5,rx:6,ry:6}, flatR:{cx:26,cy:5,rx:6,ry:6},
+  hookL:{cx:10,cy:8,rx:6,ry:6}, hookR:{cx:20,cy:8,rx:6,ry:6}, hookM:{cx:15,cy:8,rx:6,ry:6},
+  deepL:{cx:8,cy:17,rx:9,ry:12}, deepR:{cx:22,cy:17,rx:9,ry:12}, deepM:{cx:15,cy:18,rx:11,ry:12},
+};
+function zoneTick(def, off, t, dt){
+  const recv = off.filter(o=>!o.isQB).map(o=>({...offPosAt(o,t), id:o.id}));
+  def.forEach(d=>{ const zone = ZONE_MAP[d.role];
+    if(!zone){ d.y = Math.min(d.y + dt*2, 3); return; }
+    const inside = recv.filter(r => Math.abs(r.x-zone.cx) < zone.rx*0.75 && Math.abs(r.y-zone.cy) < zone.ry*0.75);
+    let tx = zone.cx, ty = zone.cy;
+    if(inside.length){ const closest = inside.sort((a,b)=> distTo(a,zone.cx,zone.cy) - distTo(b,zone.cx,zone.cy))[0];
+      tx = closest.x*0.7 + zone.cx*0.3; ty = closest.y*0.7 + zone.cy*0.3; }
+    moveToward(d, tx, ty, 7.5, dt, 0);
+  });
+}
+function distTo(p,x,y){ return Math.hypot(p.x-x,p.y-y); }
+function moveToward(d, tx, ty, speed, dt, trail){
+  const dx = tx-d.x, dy = ty-d.y; const dist = Math.hypot(dx,dy);
+  if(dist > trail){ const mv = Math.min(dist-trail, speed*dt); d.x += (dx/dist)*mv; d.y += (dy/dist)*mv; }
+}
+const RECEIVER_SPEED = 8.5;
+function posOnRoute(player, t){
+  if(t<0) t=0;
+  if(player.isQB) return {x:player.x, y:player.y};
+  const pts = [{x:player.x,y:player.y}, ...player.route];
+  if(pts.length===1) return pts[0];
+  let remaining = t*RECEIVER_SPEED;
+  for(let i=0;i<pts.length-1;i++){ const a=pts[i], b=pts[i+1]; const segLen = Math.hypot(b.x-a.x,b.y-a.y);
+    if(remaining <= segLen){ const f = segLen===0?0:remaining/segLen; return { x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f }; }
+    remaining -= segLen; }
+  return pts[pts.length-1];
+}
+function routeDuration(player){
+  const pts = [{x:player.x,y:player.y}, ...player.route]; let len=0;
+  for(let i=0;i<pts.length-1;i++) len += Math.hypot(pts[i+1].x-pts[i].x, pts[i+1].y-pts[i].y);
+  return len/RECEIVER_SPEED;
+}
+const JET_HEAD_START = 0.5; // seconds of "already moving" credit for live/jet motion at the snap
+function offPosAt(player, t){
+  const eff = player.motionLive ? t + JET_HEAD_START : t;
+  return posOnRoute(player, eff);
+}
+
+/* ============ THREE.JS SCENE ============ */
+const holder = document.getElementById('canvasHolder');
+let W = holder.clientWidth || 620, H = holder.clientHeight || 760;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060a08);
+scene.fog = new THREE.Fog(0x060a08, 40, 95);
+
+const camera = new THREE.PerspectiveCamera(42, W/H, 0.1, 500);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(W,H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+holder.appendChild(renderer.domElement);
+
+// coordinate mapping: worldX = yardX - 15, worldZ = -yardY (downfield = -Z)
+function worldX(yx){ return yx - FIELD_W/2; }
+function worldZ(yy){ return -yy; }
+
+// lighting
+scene.add(new THREE.HemisphereLight(0x9db8a8, 0x0d1a12, 0.65));
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
+sun.position.set(-18, 30, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left = -35; sun.shadow.camera.right = 35;
+sun.shadow.camera.top = 35; sun.shadow.camera.bottom = -35;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 90;
+sun.shadow.bias = -0.0015;
+scene.add(sun);
+// stadium light rig (visual only)
+[[-20,-18],[20,-18],[-20,20],[20,20]].forEach(([x,z])=>{
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,14,8), new THREE.MeshStandardMaterial({color:0x1a1a1a}));
+  pole.position.set(x, 7, z); pole.castShadow=true; scene.add(pole);
+  const rig = new THREE.Mesh(new THREE.BoxGeometry(2.5,1.2,0.3), new THREE.MeshStandardMaterial({color:0x2a2a2a, emissive:0xfff2c8, emissiveIntensity:0.35}));
+  rig.position.set(x, 13.6, z); scene.add(rig);
+  const glow = new THREE.PointLight(0xfff2c8, 0.35, 40);
+  glow.position.set(x, 13, z); scene.add(glow);
+});
+
+// ---- field texture ----
+function buildFieldTexture(){
+  const c = document.createElement('canvas');
+  const pxPerYd = 24;
+  c.width = FIELD_W*pxPerYd; c.height = FIELD_DEPTH*pxPerYd;
+  const g = c.getContext('2d');
+  for(let i=0;i<FIELD_DEPTH;i++){
+    g.fillStyle = (Math.floor((FIELD_MIN_Y+i)/5)%2===0) ? '#12351f' : '#0e2c1a';
+    g.fillRect(0, i*pxPerYd, c.width, pxPerYd);
+  }
+  g.strokeStyle = 'rgba(232,228,216,0.55)'; g.lineWidth = 2;
+  for(let yy=Math.ceil(FIELD_MIN_Y/5)*5; yy<=FIELD_MAX_Y; yy+=5){
+    const py = (yy-FIELD_MIN_Y)*pxPerYd;
+    g.beginPath(); g.moveTo(0,py); g.lineTo(c.width,py); g.stroke();
+    // hash marks
+    g.lineWidth=3;
+    for(let hx=6; hx<FIELD_W; hx+=6){ g.beginPath(); g.moveTo(hx*pxPerYd, py-6); g.lineTo(hx*pxPerYd, py+6); g.stroke(); }
+    g.lineWidth=2;
+  }
+  // LOS
+  g.strokeStyle = '#f0a030'; g.lineWidth = 4;
+  const losPy = (0-FIELD_MIN_Y)*pxPerYd;
+  g.beginPath(); g.moveTo(0,losPy); g.lineTo(c.width,losPy); g.stroke();
+  // no-run zone
+  g.strokeStyle = 'rgba(217,99,74,0.5)'; g.lineWidth=2; g.setLineDash([10,8]);
+  const nrzPy = (5-FIELD_MIN_Y)*pxPerYd;
+  g.beginPath(); g.moveTo(0,nrzPy); g.lineTo(c.width,nrzPy); g.stroke(); g.setLineDash([]);
+  // side lines
+  g.strokeStyle='rgba(232,228,216,0.7)'; g.lineWidth=3;
+  g.strokeRect(1,1,c.width-2,c.height-2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 8;
+  return tex;
+}
+const fieldGeo = new THREE.PlaneGeometry(FIELD_W, FIELD_DEPTH);
+const fieldMat = new THREE.MeshStandardMaterial({ map: buildFieldTexture(), roughness:0.95 });
+const fieldMesh = new THREE.Mesh(fieldGeo, fieldMat);
+fieldMesh.rotation.x = -Math.PI/2;
+// texture V=0 is bottom of canvas which we drew as yardY=FIELD_MIN_Y (near/behind) -> plane local -Z after rotation maps to +V.
+// place plane so its center aligns with world center of the yard range
+fieldMesh.position.set(0, 0, -( (FIELD_MIN_Y+FIELD_MAX_Y)/2 ));
+fieldMesh.receiveShadow = true;
+scene.add(fieldMesh);
+// three.js default UV: plane's +Z local (before rotation) maps to V=1 (top of texture); after rotateX(-90deg), local +Z -> world +Y... easier: flip texture vertically to correct orientation empirically not critical since pattern is symmetric bands; only LOS/no-run-zone position matters, and both are drawn as full-width lines so a vertical flip only mirrors which side is which but geometry is still consistent since we always compute worldZ = -yardY directly for players, independent of texture. Minor mismatch is cosmetic at most.
+
+// surrounding dark ground so field doesn't float in void
+const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(300,300), new THREE.MeshStandardMaterial({color:0x060907, roughness:1}));
+groundMesh.rotation.x = -Math.PI/2; groundMesh.position.y=-0.02; groundMesh.receiveShadow=true;
+scene.add(groundMesh);
+
+// goalposts at downfield end
+function buildGoalpost(yardY){
+  const g = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({color:0xfbe34d, metalness:0.3, roughness:0.4});
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,3.2,8), poleMat);
+  base.position.y=1.6; base.castShadow=true; g.add(base);
+  const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,4.4,8), poleMat);
+  cross.rotation.z = Math.PI/2; cross.position.y=3.2; g.add(cross);
+  [-2.2,2.2].forEach(dx=>{
+    const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,3.6,8), poleMat);
+    upright.position.set(dx,5,0); upright.castShadow=true; g.add(upright);
+  });
+  g.position.set(0, 0, worldZ(yardY));
+  scene.add(g);
+}
+buildGoalpost(FIELD_MAX_Y-1);
+
+// ---- players ----
+function buildPlayerMesh(colorHex, isQB){
+  const g = new THREE.Group();
+  const jerseyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness:0.55, metalness:0.05 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1c1f1e, roughness:0.8 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc9986b, roughness:0.7 });
+
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.26,0.7,10), pantsMat);
+  legs.position.y = 0.35; legs.castShadow=true; g.add(legs);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.24,0.65,10), jerseyMat);
+  torso.position.y = 1.0; torso.castShadow=true; g.add(torso);
+
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.32,10,8), jerseyMat);
+  shoulders.scale.set(1.15,0.55,0.85); shoulders.position.y=1.32; shoulders.castShadow=true; g.add(shoulders);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8), isQB? new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.4}) : new THREE.MeshStandardMaterial({color: colorHex, roughness:0.4}));
+  head.position.y = 1.62; head.castShadow=true; g.add(head);
+
+  // number plate (billboard sprite)
+  g.userData.jerseyMat = jerseyMat;
+  return g;
+}
+function makeLabelSprite(text){
+  const c = document.createElement('canvas'); c.width=128; c.height=64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='rgba(10,14,12,0.75)'; ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(4,14,120,36,8) : ctx.fillRect(4,14,120,36);
+  ctx.fill();
+  ctx.fillStyle='#e8e4d8'; ctx.font='bold 28px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(text, 64, 33);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest:false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(1.4,0.7,1);
+  sprite.position.y = 2.15;
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+const offenseMeshes = {}; // id -> {group, hit}
+offense.forEach(p=>{
+  const g = buildPlayerMesh(p.color, p.isQB);
+  g.add(makeLabelSprite(p.isQB?'QB':p.id));
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(0.6,8,8), new THREE.MeshBasicMaterial({visible:false}));
+  hit.position.y=1; hit.userData.playerId = p.id; g.add(hit);
+  scene.add(g);
+  offenseMeshes[p.id] = { group:g, hit };
+});
+let defenseMeshes = []; // rebuilt per coverage selection for preview + per sim
+function clearDefenseMeshes(){ defenseMeshes.forEach(d=>scene.remove(d.group)); defenseMeshes=[]; }
+function buildDefenseMeshes(defArray){
+  clearDefenseMeshes();
+  defArray.forEach(d=>{
+    const isDeep = d.role && (d.role.startsWith('deep'));
+    const color = isDeep ? 0x2f7fa0 : 0x3aa0c9;
+    const g = buildPlayerMesh(color, false);
+    g.add(makeLabelSprite(d.assign ? '' : (d.role? d.role.slice(0,3).toUpperCase() : 'D')));
+    scene.add(g);
+    defenseMeshes.push({ group:g, ref:d });
+  });
+}
+
+// ball
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8), new THREE.MeshStandardMaterial({color:0x6b3f1f, roughness:0.5}));
+ball.scale.set(1,0.75,0.75);
+ball.visible = false; ball.castShadow=true;
+scene.add(ball);
+
+// route lines
+let routeLineObjs = [];
+function rebuildRouteLines(){
+  routeLineObjs.forEach(l=>scene.remove(l));
+  routeLineObjs = [];
+  offense.forEach(p=>{
+    if(p.motion){
+      const mpts = [new THREE.Vector3(worldX(p.motion.fromX), 0.04, worldZ(p.motion.fromY)), new THREE.Vector3(worldX(p.x), 0.04, worldZ(p.y))];
+      const mgeo = new THREE.BufferGeometry().setFromPoints(mpts);
+      const mmat = new THREE.LineDashedMaterial({ color: p.motionLive? 0xe0a83c : 0x5cb37a, dashSize:0.3, gapSize:0.2, transparent:true, opacity:0.8 });
+      const mline = new THREE.Line(mgeo, mmat);
+      mline.computeLineDistances();
+      scene.add(mline);
+      routeLineObjs.push(mline);
+    }
+    if(p.isQB || !p.route.length) return;
+    const pts = [{x:p.x,y:p.y}, ...p.route].map(pt=> new THREE.Vector3(worldX(pt.x), 0.04, worldZ(pt.y)));
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const isCarrierLane = (playType==='run' || playType==='pa') && p.id===carrierId;
+    const isFakeRunLane = playType==='run' && p.id===fakeRunId;
+    const highlight = p.id === selectedPlayerId || isCarrierLane || isFakeRunLane;
+    const lineColor = isCarrierLane ? 0xe0a83c : (isFakeRunLane ? 0x9b6fd1 : p.color);
+    const mat = new THREE.LineDashedMaterial({ color: lineColor, dashSize: highlight?0:0.4, gapSize: highlight?0:0.25, linewidth:1, transparent:true, opacity: highlight?0.95:0.55 });
+    const line = new THREE.Line(geo, mat);
+    line.computeLineDistances();
+    scene.add(line);
+    routeLineObjs.push(line);
+  });
+}
+
+// static formation placement
+function placeStaticFormation(){
+  offense.forEach(p=>{
+    const m = offenseMeshes[p.id].group;
+    m.position.set(worldX(p.x), 0, worldZ(p.y));
+  });
+  clearDefenseMeshes();
+  rebuildRouteLines();
+  ball.visible = false;
+}
+placeStaticFormation();
+
+/* ============ CAMERA (manual orbit, r128 has no OrbitControls) ============ */
+let camTarget = new THREE.Vector3(0, 1, worldZ(8));
+let camRadius = 26, camTheta = Math.PI*0.5, camPhi = 1.0; // theta = azimuth, phi = polar from Y axis
+function updateCamera(){
+  const x = camTarget.x + camRadius*Math.sin(camPhi)*Math.sin(camTheta);
+  const y = camTarget.y + camRadius*Math.cos(camPhi);
+  const z = camTarget.z + camRadius*Math.sin(camPhi)*Math.cos(camTheta);
+  camera.position.set(x,y,z);
+  camera.lookAt(camTarget);
+}
+camTheta = 0.0; camPhi = 0.95; camRadius = 24;
+updateCamera();
+
+function setOverviewCamera(){
+  camTarget.set(0, 1, worldZ((FIELD_MIN_Y+FIELD_MAX_Y)/2 - 6));
+  camTheta = 0.0; camPhi = 0.5; camRadius = 46;
+  updateCamera();
+}
+document.getElementById('overviewBtn').addEventListener('click', setOverviewCamera);
+
+let dragging=false, dragStart={x:0,y:0}, dragMoved=false, lastPointer={x:0,y:0};
+renderer.domElement.addEventListener('pointerdown', (e)=>{
+  dragging=true; dragMoved=false;
+  dragStart={x:e.clientX,y:e.clientY}; lastPointer={x:e.clientX,y:e.clientY};
+});
+window.addEventListener('pointermove',(e)=>{
+  if(!dragging) return;
+  const dx = e.clientX-lastPointer.x, dy = e.clientY-lastPointer.y;
+  if(Math.abs(e.clientX-dragStart.x)+Math.abs(e.clientY-dragStart.y) > 4) dragMoved=true;
+  if(dragMoved){
+    camTheta -= dx*0.006;
+    camPhi = Math.min(1.5, Math.max(0.15, camPhi - dy*0.006));
+    updateCamera();
+  }
+  lastPointer={x:e.clientX,y:e.clientY};
+});
+window.addEventListener('pointerup', (e)=>{
+  if(dragging && !dragMoved) handleClick(e);
+  dragging=false;
+});
+renderer.domElement.addEventListener('wheel', (e)=>{
+  e.preventDefault();
+  camRadius = Math.min(90, Math.max(10, camRadius + e.deltaY*0.02));
+  updateCamera();
+}, { passive:false });
+
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2();
+function handleClick(e){
+  if(currentSim) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouseNDC.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  mouseNDC.y = -((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(mouseNDC, camera);
+
+  // check player hit spheres first
+  const hits = raycaster.intersectObjects(Object.values(offenseMeshes).map(m=>m.hit));
+  if(hits.length){
+    selectedPlayerId = hits[0].object.userData.playerId;
+    updateRoster(); rebuildRouteLines(); updateModeBadge();
+    return;
+  }
+  // else raycast ground plane
+  const groundHits = raycaster.intersectObject(fieldMesh);
+  if(groundHits.length){
+    const pt = groundHits[0].point;
+    const yardX = clamp(pt.x + FIELD_W/2, 0, FIELD_W);
+    const yardY = clamp(-pt.z, FIELD_MIN_Y, FIELD_MAX_Y);
+    const sel = offense.find(p=>p.id===selectedPlayerId);
+    if(!sel) return;
+    if(drawMode==='formation'){
+      sel.x = yardX;
+      sel.y = clamp(yardY, FIELD_MIN_Y, 3); // pre-snap alignment stays near the LOS/backfield
+      if(!sel.isQB) sel.route = [];
+      delete sel.motion; delete sel.motionLive;
+      setDrawMode('route');
+      placeStaticFormation();
+      updateRoster(); updateModeBadge();
+      return;
+    }
+    if(sel.isQB) return;
+    if(drawMode==='motion'){
+      if(!sel.motion) sel.motion = { fromX:sel.x, fromY:sel.y };
+      sel.x = yardX;
+      sel.y = clamp(yardY, FIELD_MIN_Y, 4); // motion happens near the LOS, not downfield
+      sel.route = [];
+      setDrawMode('route');
+      placeStaticFormation();
+      updateRoster(); updateModeBadge();
+      return;
+    }
+    sel.route.push({x:yardX, y:yardY});
+    updateRoster(); rebuildRouteLines();
+  }
+}
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+
+/* ============ RENDER LOOP ============ */
+function animate(){
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+window.addEventListener('resize', ()=>{
+  W = holder.clientWidth; H = holder.clientHeight;
+  if(W<10||H<10) return;
+  camera.aspect = W/H; camera.updateProjectionMatrix();
+  renderer.setSize(W,H);
+});
+
+/* ============ ROSTER PANEL ============ */
+function updateRoster(){
+  const list = document.getElementById('rosterList');
+  list.innerHTML = '';
+  const carrierMode = playType==='run' || playType==='pa';
+  const carrierLabel = playType==='run' ? 'CARRIER' : 'FAKE';
+  const carrierTitle = playType==='run' ? 'Set as ball carrier' : 'Set as fake carrier';
+  offense.forEach(p=>{
+    const row = document.createElement('div');
+    row.className = 'player-row' + (p.id===selectedPlayerId? ' active':'');
+    const isCarrier = carrierMode && p.id===carrierId;
+    const isFakeRun = playType==='run' && p.id===fakeRunId;
+    let extraTag = '';
+    if(carrierMode && !p.isQB && p.id!==fakeRunId){
+      extraTag = `<button class="carrier-btn ${isCarrier?'is-carrier':''}" data-carrier="${p.id}" title="${carrierTitle}">🏈</button>`;
+    }
+    if(playType==='run' && !p.isQB && p.id!==carrierId){
+      extraTag += `<button class="carrier-btn ${isFakeRun?'is-carrier':''}" data-fakerun="${p.id}" title="Set as misdirection fake (fake handoff look)">🎭</button>`;
+    }
+    if(p.motion){
+      extraTag += `<button class="carrier-btn ${p.motionLive?'is-carrier':''}" data-jet="${p.id}" title="Toggle: still moving at the snap (jet motion)">🚀</button>`;
+    }
+    row.innerHTML = `<span class="swatch" style="background:#${p.color.toString(16).padStart(6,'0')}"></span>
+      <span class="name">${p.name}${isCarrier? `<span class="carrier-tag">${carrierLabel}</span>`:''}${isFakeRun? '<span class="carrier-tag">FAKE</span>':''}${p.motion? `<span class="motion-tag">${p.motionLive?'JET MOTION':'IN MOTION'}</span>`:''}</span>
+      <span class="route-tag">${p.isQB? '—' : (p.route.length? p.route.length+' pts':'no route')}</span>
+      ${extraTag}`;
+    row.addEventListener('click', (e)=>{
+      if(e.target.closest('[data-carrier]') || e.target.closest('[data-jet]') || e.target.closest('[data-fakerun]')) return;
+      selectedPlayerId = p.id; updateRoster(); rebuildRouteLines(); updateModeBadge();
+    });
+    list.appendChild(row);
+  });
+  list.querySelectorAll('[data-carrier]').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      carrierId = btn.dataset.carrier;
+      selectedPlayerId = carrierId;
+      updateRoster(); rebuildRouteLines(); updateModeBadge();
+    });
+  });
+  list.querySelectorAll('[data-fakerun]').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      fakeRunId = (fakeRunId===btn.dataset.fakerun) ? null : btn.dataset.fakerun;
+      if(fakeRunId) selectedPlayerId = fakeRunId;
+      updateRoster(); rebuildRouteLines(); updateModeBadge();
+    });
+  });
+  list.querySelectorAll('[data-jet]').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const p = offense.find(o=>o.id===btn.dataset.jet);
+      if(p) p.motionLive = !p.motionLive;
+      updateRoster(); rebuildRouteLines();
+    });
+  });
+}
+function setDrawMode(mode){
+  drawMode = mode;
+  document.querySelectorAll('#drawModeToggle .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.mode===drawMode));
+  updateModeBadge();
+}
+document.getElementById('drawModeToggle').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-mode]');
+  if(!btn) return;
+  setDrawMode(btn.dataset.mode);
+});
+function updateModeBadge(){
+  const badge = document.getElementById('modeBadge');
+  const sel = offense.find(p=>p.id===selectedPlayerId);
+  if(drawMode==='formation'){
+    badge.textContent = sel? `tap the field to line up ${sel.name} there` : 'click a player to reposition';
+  } else if(drawMode==='motion'){
+    badge.textContent = sel? `tap the field to send ${sel.name} in motion` : 'click a player to send in motion';
+  } else if(playType==='run'){
+    const tag = sel && sel.id===carrierId ? ' (carrier)' : (sel && sel.id===fakeRunId ? ' (fake)' : '');
+    badge.textContent = sel? `drawing run lane for ${sel.name}${tag}` : 'click a player to draw';
+  } else if(playType==='pa'){
+    badge.textContent = sel? `drawing route for ${sel.name}${sel.id===carrierId? ' (fake carrier)':''}` : 'click a player to draw';
+  } else {
+    badge.textContent = sel? `drawing route for ${sel.name}` : 'click a receiver to draw';
+  }
+  badge.classList.toggle('armed', !!sel && !sel.isQB);
+}
+document.getElementById('clearRouteBtn').onclick = ()=>{
+  const sel = offense.find(p=>p.id===selectedPlayerId);
+  if(sel){
+    sel.route = [];
+    if(sel.motion){ sel.x = sel.motion.fromX; sel.y = sel.motion.fromY; delete sel.motion; delete sel.motionLive; }
+  }
+  updateRoster(); placeStaticFormation();
+};
+document.getElementById('resetFormBtn').onclick = ()=>{
+  offense = JSON.parse(JSON.stringify(DEFAULT_OFFENSE));
+  selectedPlayerId='X';
+  fakeRunId = null;
+  qbAction = 'drop3';
+  runDirection = 'right';
+  document.querySelectorAll('#qbActionRow .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.qb===qbAction));
+  document.querySelectorAll('#runDirRow .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.dir===runDirection));
+  setDrawMode('route');
+  updateRoster(); placeStaticFormation(); updateModeBadge();
+  document.getElementById('analysis').innerHTML = '<div class="empty-state">Run a play to see separation, time-to-open, and where the coverage wins.</div>';
+};
+function leftSide(p){
+  if(p.x < 14.5) return true;
+  if(p.x > 15.5) return false;
+  return runDirection === 'left'; // centered player (e.g. C) — break the tie using the direction toggle
+}
+const PASS_PRESETS = {
+  go:     (p)=> [{x:p.x, y:16}],
+  slant:  (p)=> [{x:p.x, y:1.5},{x: leftSide(p)? p.x+8 : p.x-8, y:4}],
+  out:    (p)=> [{x:p.x, y:6},{x: leftSide(p)? 2 : 28, y:6.2}],
+  in:     (p)=> [{x:p.x, y:9},{x:15, y:9}],
+  post:   (p)=> [{x:p.x, y:10},{x:15, y:17}],
+  corner: (p)=> [{x:p.x, y:9},{x: leftSide(p)? 2 : 28, y:15}],
+  curl:   (p)=> [{x:p.x, y:7},{x:p.x + (leftSide(p)?1.5:-1.5), y:5.5}],
+  screen: (p)=> [{x:p.x + (leftSide(p)? 3:-3), y:-1.5}],
+};
+const RUN_PRESETS = {
+  go:     (p,dir)=> [{x:p.x, y:2},{x:p.x, y:14}],                                              // Dive — straight downhill
+  slant:  (p,dir)=> [{x:clampX(p.x + dir*4), y:2},{x:clampX(p.x + dir*4), y:12}],               // Iso
+  out:    (p,dir)=> [{x:clampX(p.x + dir*10), y:1},{x:clampX(p.x + dir*14), y:10}],             // Sweep
+  in:     (p,dir)=> [{x:clampX(15 + dir*1.5), y:1.5},{x:clampX(15 + dir*1.5), y:11}],           // Trap up the gut
+  post:   (p,dir)=> [{x:p.x, y:1},{x:clampX(p.x + dir*3), y:5},{x:15, y:12}],                   // Counter
+  corner: (p,dir)=> [{x:p.x, y:1},{x:clampX(15 + dir*11), y:5},{x:clampX(15 + dir*13), y:12}],  // Bounce outside
+  curl:   (p,dir)=> [{x:p.x, y:3},{x:15, y:6},{x:15, y:11}],                                    // Draw (delayed hit up gut)
+  screen: (p,dir)=> [{x:clampX(p.x + dir*4), y:-1},{x:clampX(p.x + dir*8), y:4}],               // QB keeper/leak
+};
+function clampX(x){ return Math.max(0, Math.min(FIELD_W, x)); }
+const PRESET_LABELS_RUN = { go:'Dive', slant:'Iso', out:'Sweep', in:'Trap', post:'Counter', corner:'Bounce', curl:'Draw', screen:'Keeper' };
+const PRESET_LABELS_PASS = { go:'Go / Fly', slant:'Slant', out:'Out', in:'Dig / In', post:'Post', corner:'Corner', curl:'Curl', screen:'Screen' };
+function refreshPresetLabels(){
+  document.querySelectorAll('#routePresets button[data-route]').forEach(btn=>{
+    const key = btn.dataset.route;
+    btn.textContent = (playType==='run'? PRESET_LABELS_RUN : PRESET_LABELS_PASS)[key];
+  });
+  document.getElementById('runDirRow').style.display = playType==='run' ? '' : 'none';
+}
+let runDirection = 'right';
+document.getElementById('runDirRow').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-dir]');
+  if(!btn) return;
+  runDirection = btn.dataset.dir;
+  document.querySelectorAll('#runDirRow .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.dir===runDirection));
+});
+document.getElementById('routePresets').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-route]');
+  if(!btn) return;
+  const sel = offense.find(p=>p.id===selectedPlayerId);
+  if(!sel || sel.isQB) return;
+  if(playType==='run'){
+    sel.route = RUN_PRESETS[btn.dataset.route](sel, runDirection==='right'? 1 : -1);
+  } else {
+    sel.route = PASS_PRESETS[btn.dataset.route](sel);
+  }
+  updateRoster(); rebuildRouteLines();
+});
+
+/* ============ PLAY TYPE / NO-RUN ZONE ============ */
+function updateRunBlockState(){
+  const blocked = playType==='run' && noRunZoneFlag;
+  document.getElementById('noRunWarning').style.display = blocked ? 'block' : 'none';
+  document.getElementById('runBtn').disabled = blocked;
+  document.getElementById('runAllBtn').disabled = blocked;
+}
+document.getElementById('playTypeToggle').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-type]');
+  if(!btn) return;
+  playType = btn.dataset.type;
+  document.querySelectorAll('#playTypeToggle .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.type===playType));
+  document.getElementById('drawHint').textContent = playType==='run'
+    ? 'Tap 🏈 for the ball carrier, then draw their lane. Tap 🎭 on another player to sell a fake handoff — the defense will bite on it briefly.'
+    : playType==='pa'
+    ? 'Tap 🏈 to set the fake carrier and draw a short fake mesh path. Draw real routes for everyone else — the defense will bite on the fake before recovering.'
+    : 'Tap a receiver, then tap the field to lay down a route.';
+  document.getElementById('runBtn').textContent = playType==='run' ? '▶ Run the play' : (playType==='pa' ? '▶ Run play action' : '▶ Run play');
+  document.getElementById('qbActionRow').style.display = playType==='run' ? 'none' : '';
+  refreshPresetLabels();
+  updateRoster(); updateModeBadge(); updateRunBlockState();
+});
+document.getElementById('noRunZoneChk').addEventListener('change', (e)=>{
+  noRunZoneFlag = e.target.checked;
+  updateRunBlockState();
+});
+
+/* ============ COVERAGE PANEL ============ */
+let selectedCoverage = 'cover2';
+function buildCoverageList(){
+  const wrap = document.getElementById('coverageList');
+  wrap.innerHTML='';
+  Object.entries(COVERAGES).forEach(([key,c])=>{
+    const b = document.createElement('button');
+    b.className = 'coverage-btn' + (key===selectedCoverage? ' selected':'');
+    b.innerHTML = `<span>${c.label}</span>`;
+    b.title = c.desc;
+    b.onclick = ()=>{ selectedCoverage = key; buildCoverageList(); updateDisguiseAvailability(); };
+    wrap.appendChild(b);
+  });
+}
+buildCoverageList();
+
+/* ============ PRE-SNAP DISGUISE ============ */
+const DISGUISE_GROUP = ['cover1','cover2','cover3','blitz']; // shells that share a 6-defender shape and can rotate into each other
+let disguiseEnabled = false;
+let disguiseShellKey = 'cover2';
+let lastRunDisguise = null; // {shown,actual} for the most recently animated single play, or null
+function updateDisguiseAvailability(){
+  const chk = document.getElementById('disguiseChk');
+  const wrap = document.getElementById('disguiseWrap');
+  const row = document.getElementById('disguiseRow');
+  const eligible = DISGUISE_GROUP.includes(selectedCoverage);
+  if(!eligible){
+    disguiseEnabled = false;
+    chk.checked = false; chk.disabled = true;
+    wrap.title = 'Disguise needs a matching shell — not available for Man.';
+    row.style.display = 'none';
+    return;
+  }
+  chk.disabled = false;
+  wrap.title = '';
+  const opts = DISGUISE_GROUP.filter(k=>k!==selectedCoverage);
+  if(!opts.includes(disguiseShellKey)) disguiseShellKey = opts[0];
+  const select = document.getElementById('disguiseShellSelect');
+  select.innerHTML = opts.map(k=>`<option value="${k}" ${k===disguiseShellKey?'selected':''}>${COVERAGES[k].label}</option>`).join('');
+  row.style.display = disguiseEnabled ? '' : 'none';
+}
+document.getElementById('disguiseChk').addEventListener('change', (e)=>{
+  disguiseEnabled = e.target.checked;
+  document.getElementById('disguiseRow').style.display = disguiseEnabled ? '' : 'none';
+});
+document.getElementById('disguiseShellSelect').addEventListener('change', (e)=>{
+  disguiseShellKey = e.target.value;
+});
+updateDisguiseAvailability();
+document.getElementById('rushSlider').addEventListener('input', (e)=>{
+  rushSeconds = +e.target.value;
+  document.getElementById('rushVal').textContent = rushSeconds;
+});
+
+/* ============ SIMULATION ============ */
+let currentSim = null;
+let animHandle = null;
+
+function positionSceneForSim(defenders, offPositions, targetId, showBall, ballHeight){
+  ballHeight = ballHeight===undefined? 1.7 : ballHeight;
+  offense.forEach(p=>{
+    const pos = offPositions.find(o=>o.id===p.id) || p;
+    offenseMeshes[p.id].group.position.set(worldX(pos.x), 0, worldZ(pos.y));
+  });
+  defenders.forEach((d, i)=>{
+    if(defenseMeshes[i]) defenseMeshes[i].group.position.set(worldX(d.x), 0, worldZ(d.y));
+  });
+  if(showBall && targetId){
+    const tp = offPositions.find(o=>o.id===targetId);
+    if(tp){ ball.visible = true; ball.position.set(worldX(tp.x), ballHeight, worldZ(tp.y)); }
+  } else {
+    ball.visible = false;
+  }
+}
+
+const PA_BITE_WINDOW = 0.55;
+function paBiteTick(defenders, off, t, dt){
+  const fakeCarrier = off.find(p=>p.id===carrierId);
+  const fakePos = fakeCarrier ? offPosAt(fakeCarrier, t) : {x:15, y:0};
+  defenders.forEach(d=>{
+    if(d.role && d.role.startsWith('deep')){
+      // safeties bite softly - a small downhill creep before recovering
+      moveToward(d, fakePos.x*0.3 + d.x*0.7, d.y - 2.5, 5, dt, 0);
+    } else if(d.assign){
+      // man defenders hesitate: react to the receiver's position from slightly in the past
+      const target = off.find(o=>o.id===d.assign);
+      if(target){ const tp = offPosAt(target, Math.max(0, t-0.55)); moveToward(d, tp.x, tp.y, 7, dt, 1.4); }
+    } else {
+      // underneath zone + rush defenders bite hard on the fake
+      moveToward(d, fakePos.x, fakePos.y+1, 7.5, dt, 0);
+    }
+  });
+}
+
+/* ============ PRE-SNAP MOTION ============ */
+function computeMotionPhase(scheme){
+  const motionPlayers = offense.filter(p=>p.motion);
+  if(!motionPlayers.length) return null;
+  const originalOffense = offense.map(p=> p.motion ? {...p, x:p.motion.fromX, y:p.motion.fromY} : p);
+  const defsOrig = scheme.setup(originalOffense);
+  const defsFinal = scheme.setup(offense);
+  const maxDist = Math.max(...motionPlayers.map(p=> Math.hypot(p.x-p.motion.fromX, p.y-p.motion.fromY)));
+  const duration = Math.max(0.6, maxDist/MOTION_SPEED);
+  return { duration, defsOrig, defsFinal, motionPlayers };
+}
+function animateMotionPhase(scheme, defenders, onDone){
+  const mp = computeMotionPhase(scheme);
+  if(!mp){ onDone(); return; }
+  ball.visible = false;
+  offense.forEach(p=> offenseMeshes[p.id].group.position.set(worldX(p.x), 0, worldZ(p.y)));
+  const { duration, defsOrig, defsFinal, motionPlayers } = mp;
+  let mt = 0;
+  const dt = 1/30;
+  function mstep(){
+    const f = Math.min(1, mt/duration);
+    motionPlayers.forEach(p=>{
+      const cx = p.motion.fromX + (p.x-p.motion.fromX)*f;
+      const cy = p.motion.fromY + (p.y-p.motion.fromY)*f;
+      offenseMeshes[p.id].group.position.set(worldX(cx), 0, worldZ(cy));
+    });
+    defenders.forEach((d,i)=>{
+      const o = defsOrig[i], fin = defsFinal[i];
+      if(!o || !fin || !defenseMeshes[i]) return;
+      const dx = o.x + (fin.x-o.x)*f;
+      const dy = o.y + (fin.y-o.y)*f;
+      defenseMeshes[i].group.position.set(worldX(dx), 0, worldZ(dy));
+    });
+    mt += dt;
+    if(mt < duration){ animHandle = requestAnimationFrame(mstep); }
+    else { onDone(); }
+  }
+  mstep();
+}
+
+const DISGUISE_ROTATE_DURATION = 0.35;
+function animateDisguiseRotation(shownScheme, actualScheme, onDone){
+  const shellPositions = shownScheme.setup(offense);
+  const finalPositions = actualScheme.setup(offense);
+  let rt = 0;
+  const dt = 1/30;
+  function rstep(){
+    const f = Math.min(1, rt/DISGUISE_ROTATE_DURATION);
+    shellPositions.forEach((s,i)=>{
+      const fin = finalPositions[i];
+      if(!fin || !defenseMeshes[i]) return;
+      const dx = s.x + (fin.x-s.x)*f;
+      const dy = s.y + (fin.y-s.y)*f;
+      defenseMeshes[i].group.position.set(worldX(dx), 0, worldZ(dy));
+    });
+    rt += dt;
+    if(rt < DISGUISE_ROTATE_DURATION){ animHandle = requestAnimationFrame(rstep); }
+    else onDone();
+  }
+  rstep();
+}
+function runPreSnapAndThen(coverageKey, scheme, defenders, animateFlag, callback){
+  if(!animateFlag){ lastRunDisguise = null; callback(); return; }
+  const useDisguise = disguiseEnabled && DISGUISE_GROUP.includes(coverageKey) && DISGUISE_GROUP.includes(disguiseShellKey) && disguiseShellKey !== coverageKey;
+  lastRunDisguise = useDisguise ? { shown: disguiseShellKey, actual: coverageKey } : null;
+  const displayScheme = useDisguise ? COVERAGES[disguiseShellKey] : scheme;
+  const afterMotion = ()=>{
+    if(useDisguise) animateDisguiseRotation(displayScheme, scheme, callback);
+    else callback();
+  };
+  animateMotionPhase(displayScheme, defenders, afterMotion);
+}
+
+function runSimulation(coverageKey, animateFlag, onComplete){
+  const scheme = COVERAGES[coverageKey];
+  let defenders = scheme.setup(offense);
+  if(animateFlag) buildDefenseMeshes(defenders);
+  const recv = offense.filter(p=>!p.isQB);
+  const maxDur = Math.max(...recv.map(routeDuration), 2) + 0.6;
+  const dt = 1/30;
+  let t = 0;
+  const trace = {}; recv.forEach(r=> trace[r.id] = []);
+  let openEvents = [];
+  let throwResult = null;
+  const isPA = playType==='pa';
+  const effectiveRush = Math.max(1.5, rushSeconds - (scheme.rushPressure||0) + ((QB_ACTIONS[qbAction]||{}).rushBonus||0));
+
+  function step(){
+    if(isPA && t < PA_BITE_WINDOW) paBiteTick(defenders, offense, t, dt);
+    else scheme.tick(defenders, offense, t, dt);
+    recv.forEach(r=>{
+      const rp = offPosAt(r,t);
+      let minSep = Infinity;
+      defenders.forEach(d=>{ const dist=Math.hypot(rp.x-d.x, rp.y-d.y); if(dist<minSep) minSep=dist; });
+      trace[r.id].push({t, sep:minSep, x:rp.x, y:rp.y});
+      if(minSep > 3 && !openEvents.find(ev=>ev.id===r.id)) openEvents.push({id:r.id, t, sep:minSep});
+    });
+    if(!throwResult && (openEvents.length>0 || t>=effectiveRush)){
+      const candidates = recv.map(r=>{ const last = trace[r.id][trace[r.id].length-1]; return {id:r.id, sep:last.sep, t:last.t}; }).sort((a,b)=>b.sep-a.sep);
+      const best = candidates[0];
+      if(best.sep > 3 || t>=effectiveRush) throwResult = { id:best.id, sep:best.sep, t:best.t, forced: t>=effectiveRush && best.sep<=3 };
+    }
+    if(animateFlag){
+      const offPositions = recv.map(r=>({...offPosAt(r,t), id:r.id})).concat([{...offense.find(o=>o.isQB), ...qbPositionAt(t)}]);
+      positionSceneForSim(defenders, offPositions, throwResult? throwResult.id : null, !!throwResult);
+    }
+    t += dt;
+    if(t < maxDur+0.5 && !(throwResult && t > throwResult.t+0.5)){
+      if(animateFlag) animHandle = requestAnimationFrame(step); else step();
+    } else {
+      if(onComplete) onComplete({ trace, openEvents: openEvents.sort((a,b)=>a.t-b.t), throwResult, coverageKey, isPA });
+    }
+  }
+  runPreSnapAndThen(coverageKey, scheme, defenders, animateFlag, step);
+}
+
+function runSimulationRun(coverageKey, animateFlag, onComplete){
+  const scheme = COVERAGES[coverageKey];
+  let defenders = scheme.setup(offense);
+  if(animateFlag) buildDefenseMeshes(defenders);
+  const carrier = offense.find(p=>p.id===carrierId);
+  const fakePlayer = fakeRunId ? offense.find(p=>p.id===fakeRunId) : null;
+  const hasFake = !!(fakePlayer && fakePlayer.route && fakePlayer.route.length);
+  const dur = routeDuration(carrier) + 0.3;
+  const dt = 1/30;
+  let t = 0;
+  let tackle = null;
+  let lastPos = { x:carrier.x, y:carrier.y };
+
+  function step(){
+    if(hasFake && t < RUN_FAKE_WINDOW){
+      const fakePos = offPosAt(fakePlayer, t);
+      defenders.forEach(d=>{
+        if(d.role && d.role.startsWith('deep')) moveToward(d, fakePos.x*0.3 + d.x*0.7, d.y - 2, 5, dt, 0);
+        else moveToward(d, fakePos.x, fakePos.y, 8, dt, 0);
+      });
+    } else {
+      const cPosLag = offPosAt(carrier, Math.max(0, t-0.3)); // defenders read-and-react lag
+      defenders.forEach(d=>{ moveToward(d, cPosLag.x, cPosLag.y, 8.3, dt, 0); });
+    }
+    const cPos = offPosAt(carrier, t);
+    lastPos = cPos;
+    let minDist = Infinity, nearest = null;
+    defenders.forEach(d=>{ const dist = Math.hypot(cPos.x-d.x, cPos.y-d.y); if(dist<minDist){ minDist=dist; nearest=d; } });
+    if(!tackle && minDist < RUN_TACKLE_RADIUS && t > 0.15){
+      tackle = { t, y:cPos.y, by: (nearest.assign? playerName(nearest.assign) : (nearest.role? nearest.role.replace(/[0-9]/g,'').toUpperCase() : 'D')) };
+    }
+    if(animateFlag){
+      const offPositions = offense.filter(p=>!p.isQB).map(p=> p.id===carrierId? {...cPos, id:p.id} : {...offPosAt(p,t), id:p.id}).concat([{...offense.find(o=>o.isQB), ...qbPositionAt(t)}]);
+      positionSceneForSim(defenders, offPositions, carrierId, true, 1.1);
+    }
+    t += dt;
+    if(t < dur && !tackle){
+      if(animateFlag) animHandle = requestAnimationFrame(step); else step();
+    } else {
+      const yardsGained = tackle ? tackle.y : lastPos.y;
+      if(onComplete) onComplete({ coverageKey, tackle, yardsGained, broke: !tackle, hasFake });
+    }
+  }
+  runPreSnapAndThen(coverageKey, scheme, defenders, animateFlag, step);
+}
+
+document.getElementById('runBtn').addEventListener('click', ()=>{
+  if(playType==='run' && noRunZoneFlag) return;
+  if(animHandle) cancelAnimationFrame(animHandle);
+  if(playType==='run'){
+    const carrier = offense.find(p=>p.id===carrierId);
+    if(!carrier || !carrier.route.length){ alert('Draw a run lane for the ball carrier first (tap 🏈 next to a player, then draw the lane).'); return; }
+    currentSim = true;
+    runSimulationRun(selectedCoverage, true, (result)=>{ currentSim=null; renderSingleRunAnalysis(result); });
+  } else {
+    const recv = offense.filter(p=>!p.isQB);
+    if(!recv.some(r=>r.route.length)){ alert('Draw at least one route before running the play.'); return; }
+    if(playType==='pa'){
+      const carrier = offense.find(p=>p.id===carrierId);
+      if(!carrier || !carrier.route.length){ alert('Draw a fake path for the fake carrier first (tap 🏈 next to a player, then draw the mesh).'); return; }
+    }
+    currentSim = true;
+    runSimulation(selectedCoverage, true, (result)=>{ currentSim=null; renderSingleAnalysis(result); });
+  }
+});
+document.getElementById('runAllBtn').addEventListener('click', ()=>{
+  if(playType==='run' && noRunZoneFlag) return;
+  if(animHandle) cancelAnimationFrame(animHandle);
+  if(playType==='run'){
+    const carrier = offense.find(p=>p.id===carrierId);
+    if(!carrier || !carrier.route.length){ alert('Draw a run lane for the ball carrier first (tap 🏈 next to a player, then draw the lane).'); return; }
+    const results = {};
+    Object.keys(COVERAGES).forEach(key=>{ runSimulationRun(key, false, (res)=>{ results[key]=res; }); });
+    placeStaticFormation();
+    renderAllRunAnalysis(results);
+  } else {
+    const recv = offense.filter(p=>!p.isQB);
+    if(!recv.some(r=>r.route.length)){ alert('Draw at least one route before running the play.'); return; }
+    if(playType==='pa'){
+      const carrier = offense.find(p=>p.id===carrierId);
+      if(!carrier || !carrier.route.length){ alert('Draw a fake path for the fake carrier first (tap 🏈 next to a player, then draw the mesh).'); return; }
+    }
+    const results = {};
+    Object.keys(COVERAGES).forEach(key=>{ runSimulation(key, false, (res)=>{ results[key]=res; }); });
+    placeStaticFormation();
+    renderAllCoverageAnalysis(results);
+  }
+});
+
+/* ============ ANALYSIS RENDERING ============ */
+function playerName(id){ const p = offense.find(o=>o.id===id); return p? p.name.split(' ')[0] : id; }
+function renderSingleAnalysis(result){
+  const box = document.getElementById('analysis');
+  const { trace, throwResult, coverageKey, isPA } = result;
+  const covLabel = COVERAGES[coverageKey].label + (isPA? ' + play action' : '');
+  let html = '';
+  if(throwResult){
+    const good = throwResult.sep > 3 && !throwResult.forced;
+    html += `<div class="verdict ${good?'good':'bad'}">
+      <div class="label">vs ${covLabel}</div>
+      <div class="value">${good? 'Completion' : (throwResult.forced? 'Forced throw':'Contested')} — ${playerName(throwResult.id)}</div>
+      <div class="sub" style="margin-top:4px;">Open at ${throwResult.t.toFixed(1)}s with ${throwResult.sep.toFixed(1)}yd separation${throwResult.forced? ' (rush count expired)':''}.</div>
+    </div>`;
+  } else {
+    html += `<div class="verdict bad"><div class="label">vs ${covLabel}</div><div class="value">No one got open</div></div>`;
+  }
+  if(lastRunDisguise){
+    html += `<div class="sub" style="margin-bottom:10px;">🎭 Defense showed ${COVERAGES[lastRunDisguise.shown].label} before the snap, then rotated to ${COVERAGES[lastRunDisguise.actual].label}.</div>`;
+  }
+  html += `<div class="sub" style="margin-bottom:10px;">QB: ${QB_ACTIONS[qbAction].label}</div>`;
+  Object.entries(trace).forEach(([id, pts])=>{
+    const maxSep = Math.max(...pts.map(p=>p.sep));
+    const pct = Math.min(100, (maxSep/8)*100);
+    const color = maxSep>4? 'var(--good)' : maxSep>2.5? '#e0a83c' : 'var(--warn)';
+    html += `<div class="sep-row"><div class="top"><span class="who">${playerName(id)}</span><span class="val">${maxSep.toFixed(1)}yd max sep</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${color}"></div></div></div>`;
+  });
+  box.innerHTML = html;
+}
+function renderAllCoverageAnalysis(results){
+  const box = document.getElementById('analysis');
+  const anyPA = Object.values(results).some(r=>r.isPA);
+  let html = `<div class="sub" style="margin-bottom:10px;">Play${anyPA? ' (play action)':''} run against every coverage in the library.</div>`;
+  html += `<table class="summary-table"><thead><tr><th>Coverage</th><th>Best option</th><th>Sep</th><th>Verdict</th></tr></thead><tbody>`;
+  let weakAgainst = [];
+  Object.entries(results).forEach(([key,res])=>{
+    const tr = res.throwResult; const label = COVERAGES[key].label;
+    if(!tr){ html += `<tr><td>${label}</td><td colspan="2">no separation</td><td><span class="pill covered">Beat</span></td></tr>`; weakAgainst.push(label); return; }
+    const good = tr.sep>3 && !tr.forced;
+    const pillClass = good? 'open' : (tr.forced? 'covered':'contested');
+    const pillText = good? 'Open':(tr.forced?'Forced':'Contested');
+    html += `<tr><td>${label}</td><td>${playerName(tr.id)}</td><td>${tr.sep.toFixed(1)}yd</td><td><span class="pill ${pillClass}">${pillText}</span></td></tr>`;
+    if(!good) weakAgainst.push(label);
+  });
+  html += `</tbody></table>`;
+  if(weakAgainst.length){
+    html = `<div class="verdict bad"><div class="label">weakness found</div><div class="value">Struggles vs ${weakAgainst.join(', ')}</div><div class="sub" style="margin-top:4px;">Consider adding a route that attacks the space those coverages leave open — a hitch/curl vs zone drops, or a double move vs aggressive man.</div></div>` + html;
+  } else {
+    html = `<div class="verdict good"><div class="label">solid concept</div><div class="value">Beats every coverage tested</div></div>` + html;
+  }
+  box.innerHTML = html;
+}
+function renderSingleRunAnalysis(result){
+  const box = document.getElementById('analysis');
+  const { coverageKey, tackle, yardsGained, broke, hasFake } = result;
+  const covLabel = COVERAGES[coverageKey].label + (hasFake? ' + misdirection' : '');
+  const good = broke || yardsGained > 4;
+  let html = `<div class="verdict ${good?'good':'bad'}">
+    <div class="label">vs ${covLabel}</div>
+    <div class="value">${broke? 'Broke free — ':'Tackled — '}${yardsGained.toFixed(1)} yd${yardsGained<0? ' loss':''}</div>
+    <div class="sub" style="margin-top:4px;">${tackle? `Brought down at ${tackle.t.toFixed(1)}s by ${tackle.by}.` : 'No defender closed the gap before the lane opened up.'}</div>
+  </div>`;
+  if(lastRunDisguise){
+    html += `<div class="sub" style="margin-top:2px;">🎭 Defense showed ${COVERAGES[lastRunDisguise.shown].label} before the snap, then rotated to ${COVERAGES[lastRunDisguise.actual].label}.</div>`;
+  }
+  box.innerHTML = html;
+}
+function renderAllRunAnalysis(results){
+  const box = document.getElementById('analysis');
+  const anyFake = Object.values(results).some(r=>r.hasFake);
+  let html = `<div class="sub" style="margin-bottom:10px;">Run lane tested against every coverage in the library${anyFake? ' — with the misdirection fake':''}.</div>`;
+  html += `<table class="summary-table"><thead><tr><th>Coverage</th><th>Result</th><th>Yards</th><th>Verdict</th></tr></thead><tbody>`;
+  let weakAgainst = [];
+  Object.entries(results).forEach(([key,res])=>{
+    const label = COVERAGES[key].label;
+    const good = res.broke || res.yardsGained > 4;
+    const pillClass = res.broke? 'open' : (res.yardsGained<=1? 'covered':'contested');
+    const pillText = res.broke? 'Explosive' : (res.yardsGained<=1? 'Stuffed':'Modest');
+    html += `<tr><td>${label}</td><td>${res.broke? 'Broke free':'Tackled'}</td><td>${res.yardsGained.toFixed(1)}yd</td><td><span class="pill ${pillClass}">${pillText}</span></td></tr>`;
+    if(!good) weakAgainst.push(label);
+  });
+  html += `</tbody></table>`;
+  if(weakAgainst.length){
+    html = `<div class="verdict bad"><div class="label">weakness found</div><div class="value">Gets stuffed vs ${weakAgainst.join(', ')}</div><div class="sub" style="margin-top:4px;">Those looks are flowing to the ball fast — try a misdirection fake, a cutback lane, or attacking a different gap.</div></div>` + html;
+  } else {
+    html = `<div class="verdict good"><div class="label">solid concept</div><div class="value">Gains positive yardage vs every coverage tested</div></div>` + html;
+  }
+  box.innerHTML = html;
+}
+
+/* ============ EXPORT PLAY CARD (PNG) ============ */
+function exportPlayCard(){
+  const W = 700, H = 900, pad = 46;
+  const exYMin = -8, exYMax = 24;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d');
+
+  function ex(x,y){ return { px: pad + (x/FIELD_W)*(W-2*pad), py: H-pad - ((y-exYMin)/(exYMax-exYMin))*(H-2*pad) }; }
+
+  // background + turf stripes
+  g.fillStyle = '#0d2b1f'; g.fillRect(0,0,W,H);
+  for(let yy=Math.ceil(exYMin/5)*5; yy<=exYMax; yy+=5){
+    if(Math.floor(yy/5)%2===0){
+      const top = ex(0,yy+5), bot = ex(0,yy);
+      g.fillStyle = 'rgba(255,255,255,0.03)';
+      g.fillRect(pad, top.py, W-2*pad, bot.py-top.py);
+    }
+  }
+  // yard lines
+  g.strokeStyle = 'rgba(232,228,216,0.25)'; g.lineWidth = 1;
+  for(let yy=Math.ceil(exYMin/5)*5; yy<=exYMax; yy+=5){
+    const p = ex(0,yy);
+    g.beginPath(); g.moveTo(pad,p.py); g.lineTo(W-pad,p.py); g.stroke();
+  }
+  // sidelines
+  g.strokeStyle = 'rgba(232,228,216,0.4)'; g.lineWidth = 2;
+  g.strokeRect(pad, ex(0,exYMax).py, W-2*pad, ex(0,exYMin).py-ex(0,exYMax).py);
+  // LOS
+  g.strokeStyle = '#f0a030'; g.lineWidth = 3;
+  const los = ex(0,0);
+  g.beginPath(); g.moveTo(pad,los.py); g.lineTo(W-pad,los.py); g.stroke();
+
+  function drawArrowPath(pts, color, dashed){
+    if(pts.length<2) return;
+    g.strokeStyle = color; g.lineWidth = 3;
+    g.setLineDash(dashed? [8,6] : []);
+    g.beginPath();
+    const p0 = ex(pts[0].x,pts[0].y); g.moveTo(p0.px,p0.py);
+    for(let i=1;i<pts.length;i++){ const p = ex(pts[i].x,pts[i].y); g.lineTo(p.px,p.py); }
+    g.stroke();
+    g.setLineDash([]);
+    const a = pts[pts.length-2], b = pts[pts.length-1];
+    const pa = ex(a.x,a.y), pb = ex(b.x,b.y);
+    const ang = Math.atan2(pb.py-pa.py, pb.px-pa.px);
+    g.beginPath(); g.moveTo(pb.px,pb.py);
+    g.lineTo(pb.px-10*Math.cos(ang-0.4), pb.py-10*Math.sin(ang-0.4));
+    g.lineTo(pb.px-10*Math.cos(ang+0.4), pb.py-10*Math.sin(ang+0.4));
+    g.closePath(); g.fillStyle = color; g.fill();
+  }
+
+  // motion paths first (under everything)
+  offense.forEach(p=>{
+    if(p.motion){
+      drawArrowPath([{x:p.motion.fromX,y:p.motion.fromY},{x:p.x,y:p.y}], p.motionLive? '#e0a83c' : '#5cb37a', true);
+    }
+  });
+  // routes / lanes
+  offense.forEach(p=>{
+    if(p.isQB || !p.route.length) return;
+    const isCarrier = (playType==='run'||playType==='pa') && p.id===carrierId;
+    const isFakeRun = playType==='run' && p.id===fakeRunId;
+    const color = isCarrier ? '#e0a83c' : (isFakeRun ? '#9b6fd1' : '#'+p.color.toString(16).padStart(6,'0'));
+    drawArrowPath([{x:p.x,y:p.y}, ...p.route], color, isFakeRun);
+  });
+  // players on top
+  offense.forEach(p=>{
+    const pos = ex(p.x,p.y);
+    g.beginPath(); g.arc(pos.px,pos.py,15,0,Math.PI*2);
+    g.fillStyle = p.isQB ? '#e8e4d8' : '#'+p.color.toString(16).padStart(6,'0');
+    g.fill(); g.strokeStyle = '#111815'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#111815'; g.font = 'bold 13px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+    g.fillText(p.isQB? 'QB' : p.id, pos.px, pos.py+1);
+  });
+
+  // title block
+  const nameInput = document.getElementById('saveNameInput');
+  const title = (nameInput && nameInput.value.trim()) || 'Untitled play';
+  const typeLabel = playType==='run' ? 'Run' : playType==='pa' ? 'Play action' : 'Pass';
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = '#e8e4d8'; g.font = 'bold 24px sans-serif';
+  g.fillText(title, pad, 34);
+  g.fillStyle = '#8a9a8f'; g.font = '13px monospace';
+  g.fillText(`${typeLabel.toUpperCase()} · ${new Date().toLocaleDateString()} · Coverage Lab`, pad, 54);
+
+  const url = canvas.toDataURL('image/png');
+  const a = document.createElement('a');
+  const slug = slugify(title);
+  a.href = url; a.download = `${slug}.png`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+document.getElementById('exportCardBtn').addEventListener('click', exportPlayCard);
+const PLAY_KEY_PREFIX = 'plays:';
+function slugify(name){
+  const s = name.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');
+  return s || ('play-'+Date.now());
+}
+function serializeCurrentPlay(name){
+  return {
+    name,
+    savedAt: Date.now(),
+    playType, carrierId, fakeRunId, noRunZoneFlag, qbAction, runDirection,
+    players: offense.map(p=>({ id:p.id, x:p.x, y:p.y, route:p.route, motion: p.motion || null, motionLive: !!p.motionLive }))
+  };
+}
+async function savePlay(){
+  const input = document.getElementById('saveNameInput');
+  const name = input.value.trim() || `Play ${new Date().toLocaleDateString()}`;
+  const key = PLAY_KEY_PREFIX + slugify(name);
+  try{
+    await storageAPI.set(key, JSON.stringify(serializeCurrentPlay(name)), false);
+    input.value = '';
+    refreshSavedPlaysList();
+  } catch(err){ console.error('save failed', err); alert('Could not save the play.'); }
+}
+async function refreshSavedPlaysList(){
+  const box = document.getElementById('savedPlaysList');
+  try{
+    const res = await storageAPI.list(PLAY_KEY_PREFIX, false);
+    const keys = res && res.keys ? res.keys : [];
+    if(!keys.length){ box.innerHTML = '<div class="empty-state" style="padding:10px 0;">No saved plays yet.</div>'; return; }
+    const items = [];
+    for(const key of keys){
+      try{ const r = await storageAPI.get(key, false); if(r && r.value) items.push({ key, data: JSON.parse(r.value) }); }
+      catch(e){ /* skip unreadable entries */ }
+    }
+    items.sort((a,b)=> (b.data.savedAt||0) - (a.data.savedAt||0));
+    box.innerHTML = '';
+    items.forEach(({key,data})=>{
+      const row = document.createElement('div');
+      row.className = 'saved-play-row';
+      const typeLabel = data.playType==='run'? 'Run' : data.playType==='pa' ? 'Play action' : 'Pass';
+      row.innerHTML = `<span class="spname" title="${data.name}">${data.name}</span><span class="sptype">${typeLabel}</span>
+        <button data-load="${key}">Load</button><button data-del="${key}" class="ghost">✕</button>`;
+      box.appendChild(row);
+    });
+    box.querySelectorAll('[data-load]').forEach(btn=> btn.addEventListener('click', ()=> loadPlay(btn.dataset.load)));
+    box.querySelectorAll('[data-del]').forEach(btn=> btn.addEventListener('click', ()=> deletePlay(btn.dataset.del)));
+  } catch(err){ console.error('list failed', err); box.innerHTML = '<div class="empty-state" style="padding:10px 0;">Could not load saved plays.</div>'; }
+}
+async function loadPlay(key){
+  try{
+    const r = await storageAPI.get(key, false);
+    if(!r || !r.value) return;
+    const data = JSON.parse(r.value);
+    applyPlayData(data);
+  } catch(err){ console.error('load failed', err); alert('Could not load that play.'); }
+}
+async function deletePlay(key){
+  try{ await storageAPI.delete(key, false); refreshSavedPlaysList(); }
+  catch(err){ console.error('delete failed', err); }
+}
+document.getElementById('savePlayBtn').addEventListener('click', savePlay);
+document.getElementById('saveNameInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter') savePlay(); });
+
+/* ============ GAME PLAN (playbook-wide analysis) ============ */
+function scoreResult(pType, res){
+  if(!res) return -99;
+  if(pType==='run') return (res.broke? 20:0) + res.yardsGained;
+  return res.throwResult ? (res.throwResult.sep - (res.throwResult.forced? 5:0)) : -10;
+}
+function isGoodResult(pType, res){
+  if(!res) return false;
+  if(pType==='run') return res.broke || res.yardsGained > 4;
+  return !!(res.throwResult && res.throwResult.sep > 3 && !res.throwResult.forced);
+}
+async function analyzePlaybook(){
+  const btn = document.getElementById('analyzePlaybookBtn');
+  const box = document.getElementById('playbookReportBox');
+  btn.disabled = true; btn.textContent = 'Analyzing…';
+  try{
+    const listRes = await storageAPI.list(PLAY_KEY_PREFIX, false);
+    const keys = listRes && listRes.keys ? listRes.keys : [];
+    if(!keys.length){ box.innerHTML = '<div class="empty-state">Save a few plays first, then analyze.</div>'; return; }
+    const plays = [];
+    for(const key of keys){
+      try{ const r = await storageAPI.get(key, false); if(r && r.value) plays.push(JSON.parse(r.value)); }
+      catch(e){ /* skip */ }
+    }
+    // back up live editing state
+    const backup = { offense: JSON.parse(JSON.stringify(offense)), playType, carrierId, fakeRunId, selectedPlayerId };
+    const coverageKeys = Object.keys(COVERAGES);
+    const matrix = [];
+    plays.forEach(data=>{
+      const fresh = JSON.parse(JSON.stringify(DEFAULT_OFFENSE));
+      offense = fresh.map(p=>{
+        const saved = (data.players||[]).find(sp=>sp.id===p.id);
+        if(saved){ p.x=saved.x; p.y=saved.y; p.route=saved.route||[]; if(saved.motion) p.motion=saved.motion; if(saved.motionLive) p.motionLive=true; }
+        return p;
+      });
+      playType = data.playType || 'pass';
+      carrierId = data.carrierId || 'F';
+      fakeRunId = data.fakeRunId || null;
+      const results = {};
+      coverageKeys.forEach(covKey=>{
+        if(playType==='run') runSimulationRun(covKey, false, (res)=>{ results[covKey]=res; });
+        else runSimulation(covKey, false, (res)=>{ results[covKey]=res; });
+      });
+      matrix.push({ name:data.name, playType, results });
+    });
+    // restore live editing state
+    offense = backup.offense; playType = backup.playType; carrierId = backup.carrierId; fakeRunId = backup.fakeRunId; selectedPlayerId = backup.selectedPlayerId;
+    document.querySelectorAll('#playTypeToggle .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.type===playType));
+    updateRoster(); placeStaticFormation(); updateModeBadge(); updateRunBlockState();
+
+    renderPlaybookReport(matrix, coverageKeys);
+  } finally {
+    btn.disabled = false; btn.textContent = '📋 Analyze playbook';
+  }
+}
+function renderPlaybookReport(matrix, coverageKeys){
+  const box = document.getElementById('playbookReportBox');
+  if(!matrix.length){ box.innerHTML = '<div class="empty-state">No saved plays to analyze yet.</div>'; return; }
+  const holes = [];
+  const bestCallPerCoverage = {};
+  coverageKeys.forEach(covKey=>{
+    let best = null, bestScore = -999;
+    matrix.forEach(play=>{
+      const res = play.results[covKey];
+      const sc = scoreResult(play.playType, res);
+      if(sc > bestScore){ bestScore = sc; best = { play, res }; }
+    });
+    bestCallPerCoverage[covKey] = best;
+    if(!best || !isGoodResult(best.play.playType, best.res)) holes.push(covKey);
+  });
+
+  let html = '';
+  if(holes.length){
+    html += `<div class="verdict bad"><div class="label">holes in the playbook</div><div class="value">No answer for ${holes.map(k=>COVERAGES[k].label).join(', ')}</div><div class="sub" style="margin-top:4px;">Nothing saved gets clean separation or positive yardage against ${holes.length>1?'these looks':'this look'} — worth designing something new for ${holes.length>1?'them':'it'}.</div></div>`;
+  } else {
+    html += `<div class="verdict good"><div class="label">playbook coverage</div><div class="value">You have an answer for every coverage tested</div></div>`;
+  }
+
+  html += `<div class="sub" style="margin:12px 0 6px;">Call this when you see…</div>`;
+  coverageKeys.forEach(covKey=>{
+    const best = bestCallPerCoverage[covKey];
+    const good = best && isGoodResult(best.play.playType, best.res);
+    const color = good? 'var(--good)' : 'var(--warn)';
+    html += `<div class="sep-row"><div class="top"><span class="who">${COVERAGES[covKey].label}</span><span class="val" style="color:${color}">${best? best.play.name : '—'}</span></div></div>`;
+  });
+
+  html += `<div class="sub" style="margin:14px 0 6px;">Full matrix</div>`;
+  html += `<table class="summary-table"><thead><tr><th>Play</th>${coverageKeys.map(k=>`<th>${COVERAGES[k].label.split(' ')[0]}</th>`).join('')}</tr></thead><tbody>`;
+  matrix.forEach(play=>{
+    html += `<tr><td title="${play.name}">${play.name}</td>`;
+    coverageKeys.forEach(covKey=>{
+      const good = isGoodResult(play.playType, play.results[covKey]);
+      html += `<td><span class="pill ${good?'open':'covered'}">${good?'✓':'✗'}</span></td>`;
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  box.innerHTML = html;
+}
+document.getElementById('analyzePlaybookBtn').addEventListener('click', analyzePlaybook);
+
+/* ============ DEMO STATE / HERO CTAs ============ */
+const DEMO_PLAYS = [
+  { name:'Flood Right (demo)', playType:'pass', carrierId:'F', fakeRunId:null, noRunZoneFlag:false,
+    players:[
+      {id:'QB', x:15, y:-2.5, route:[]},
+      {id:'X', x:2, y:0, route:[{x:2,y:14}]},
+      {id:'Z', x:28, y:0, route:[{x:28,y:8},{x:22,y:14}]},
+      {id:'C', x:15, y:0, route:[{x:15,y:5},{x:16,y:5}]},
+      {id:'Y', x:21, y:0, route:[{x:21,y:5},{x:26,y:9}]},
+      {id:'F', x:15, y:-4, route:[{x:15,y:-4},{x:19,y:1}]},
+    ]},
+  { name:'Iso Right (demo)', playType:'run', carrierId:'F', fakeRunId:null, noRunZoneFlag:false,
+    players:[
+      {id:'QB', x:15, y:-2.5, route:[]},
+      {id:'X', x:2, y:0, route:[]}, {id:'Z', x:28, y:0, route:[]}, {id:'C', x:15, y:0, route:[]}, {id:'Y', x:21, y:0, route:[]},
+      {id:'F', x:15, y:-4, route:[{x:19,y:2},{x:19,y:12}]},
+    ]},
+  { name:'PA Post Shot (demo)', playType:'pa', carrierId:'F', fakeRunId:null, noRunZoneFlag:false,
+    players:[
+      {id:'QB', x:15, y:-2.5, route:[]},
+      {id:'X', x:2, y:0, route:[{x:2,y:6},{x:6,y:6.2}]},
+      {id:'Z', x:28, y:0, route:[{x:28,y:10},{x:15,y:18}]},
+      {id:'C', x:15, y:0, route:[]},
+      {id:'Y', x:21, y:0, route:[{x:21,y:7},{x:20,y:5.5}]},
+      {id:'F', x:15, y:-4, route:[{x:15,y:2},{x:16,y:3}]},
+    ]},
+];
+async function seedDemoPlaysIfEmpty(){
+  try{
+    const listRes = await storageAPI.list(PLAY_KEY_PREFIX, false);
+    const keys = listRes && listRes.keys ? listRes.keys : [];
+    if(!keys.length){
+      for(const demo of DEMO_PLAYS){
+        const key = PLAY_KEY_PREFIX + slugify(demo.name);
+        await storageAPI.set(key, JSON.stringify({ ...demo, savedAt: Date.now() }), false);
+      }
+    }
+  } catch(err){ console.error('seed failed', err); }
+  refreshSavedPlaysList();
+}
+function applyPlayData(data){
+  const fresh = JSON.parse(JSON.stringify(DEFAULT_OFFENSE));
+  offense = fresh.map(p=>{
+    const saved = (data.players||[]).find(sp=>sp.id===p.id);
+    if(saved){ p.x=saved.x; p.y=saved.y; p.route=saved.route||[]; if(saved.motion) p.motion=saved.motion; if(saved.motionLive) p.motionLive=true; }
+    return p;
+  });
+  playType = data.playType || 'pass';
+  carrierId = data.carrierId || 'F';
+  fakeRunId = data.fakeRunId || null;
+  noRunZoneFlag = !!data.noRunZoneFlag;
+  qbAction = data.qbAction || 'drop3';
+  runDirection = data.runDirection || 'right';
+  document.getElementById('noRunZoneChk').checked = noRunZoneFlag;
+  document.querySelectorAll('#playTypeToggle .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.type===playType));
+  document.querySelectorAll('#qbActionRow .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.qb===qbAction));
+  document.querySelectorAll('#runDirRow .type-btn').forEach(b=> b.classList.toggle('selected', b.dataset.dir===runDirection));
+  document.getElementById('qbActionRow').style.display = playType==='run' ? 'none' : '';
+  document.getElementById('drawHint').textContent = playType==='run'
+    ? 'Tap 🏈 for the ball carrier, then draw their lane. Tap 🎭 on another player to sell a fake handoff — the defense will bite on it briefly.'
+    : playType==='pa'
+    ? 'Tap 🏈 to set the fake carrier and draw a short fake mesh path. Draw real routes for everyone else — the defense will bite on the fake before recovering.'
+    : 'Tap a receiver, then tap the field to lay down a route.';
+  document.getElementById('runBtn').textContent = playType==='run' ? '▶ Run the play' : (playType==='pa' ? '▶ Run play action' : '▶ Run play');
+  selectedPlayerId = offense.find(p=>!p.isQB).id;
+  setDrawMode('route');
+  refreshPresetLabels();
+  updateRunBlockState();
+  updateRoster(); placeStaticFormation(); updateModeBadge();
+  document.getElementById('saveNameInput').value = data.name.replace(' (demo)','');
+}
+async function seeItWork(){
+  const btn = document.getElementById('seeItWorkBtn');
+  btn.disabled = true;
+  try{
+    let data = null;
+    try{ const key = PLAY_KEY_PREFIX + slugify(DEMO_PLAYS[0].name); const r = await storageAPI.get(key, false); if(r && r.value) data = JSON.parse(r.value); }
+    catch(e){ /* fall through to bundled demo */ }
+    if(!data) data = DEMO_PLAYS[0];
+    applyPlayData(data);
+    selectedCoverage = 'cover3';
+    buildCoverageList();
+    updateDisguiseAvailability();
+    document.getElementById('canvasHolder').scrollIntoView({ behavior:'smooth', block:'center' });
+    setTimeout(()=>{ document.getElementById('runBtn').click(); }, 500);
+  } finally { btn.disabled = false; }
+}
+document.getElementById('seeItWorkBtn').addEventListener('click', seeItWork);
+document.getElementById('findHolesBtn').addEventListener('click', ()=>{
+  const details = document.getElementById('gamePlanDetails');
+  details.open = true;
+  details.scrollIntoView({ behavior:'smooth', block:'start' });
+  analyzePlaybook();
+});
+
+/* ============ INIT ============ */
+updateRoster();
+updateModeBadge();
+refreshPresetLabels();
+updateRunBlockState();
+seedDemoPlaysIfEmpty();
+</script>
+</body>
+</html>
